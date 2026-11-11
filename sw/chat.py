@@ -133,6 +133,15 @@ def cancel(conv_id):
     for r in db.q("SELECT id FROM approvals WHERE conv_id=? AND status='pending'", (conv_id,)): decide(r["id"], False)   # don't wait on a card
     return True
 
+FAKE_CALL = re.compile(r"<\s*/?\s*(?:\w*function_call\w*|tool_call|invoke)\b", re.I)
+
+def stopped_early(conv_id): return conv_id in _cancelled
+
+def _plain_answer(msgs, private):
+    try: t = llm.text(msgs + [{"role": "user", "content": "Answer now in plain prose from what you already know and the library passages above. Do not call tools or write tool-call markup. If you could not look something up, say so."}], feature="chat", private=private)
+    except Exception: return ""
+    return "" if FAKE_CALL.search(t) else t
+
 def send(conv_id, text):
     if conv_id in _running: raise ValueError("The strategist is still answering.")
     db.x("INSERT INTO messages(conv_id,role,content,ts) VALUES(?,?,?,?)", (conv_id, "user", text, db.now()))
@@ -174,6 +183,9 @@ def _turn(conv_id, user_text):
         for piece in llm.stream(msgs, feature="chat", private=bool(conv["off_record"])):
             if conv_id in _cancelled: break
             acc += piece
+            db.x("UPDATE messages SET content=? WHERE id=?", (acc, mid))
+        if not stopped_early(conv_id) and (not acc.strip() or FAKE_CALL.search(acc)):
+            acc = _plain_answer(msgs, bool(conv["off_record"]))      # the model answered with nothing, or wrote a tool call as text: ask once more, plainly
             db.x("UPDATE messages SET content=? WHERE id=?", (acc, mid))
         used = [i + 1 for i in range(len(refs)) if f"[R{i+1}]" in acc]
         meta = {"sources": [{"n": i + 1, **{k: refs[i][k] for k in ("article_id", "title", "url", "why")}} for i in used] or

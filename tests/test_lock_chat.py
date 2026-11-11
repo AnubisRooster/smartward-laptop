@@ -166,3 +166,32 @@ class StuckAfterRestart(unittest.TestCase):
         self.ch._running.add(self.cid)
         try: self.assertEqual(self.ch.recover(), 0); self.assertEqual(h.db.q("SELECT status FROM conversations WHERE id=?", (self.cid,), one=True)["status"], "running")
         finally: self.ch._running.discard(self.cid)
+
+
+class BadAnswerTests(unittest.TestCase):
+    def setUp(self): h.reset()
+
+    def answer(self, streamed, plain):
+        from unittest import mock
+        from sw import llm
+        cid = c.post("/api/conversations", json={"mode": "onboarding"}).json()["id"]
+        with mock.patch.object(llm, "stream", lambda *a, **k: iter(streamed)), mock.patch.object(llm, "text", return_value=plain):
+            chat._turn(cid, "tell me more")
+        return c.get(f"/api/conversations/{cid}").json()["messages"][-1]["content"]
+
+    def test_an_empty_answer_is_asked_for_again_instead_of_saved_as_no_answer(self):
+        self.assertEqual(self.answer([], "Here is the answer."), "Here is the answer.")
+
+    def test_a_tool_call_written_as_text_is_replaced_by_a_plain_answer(self):
+        self.assertEqual(self.answer(['<dots_function_call><invoke name="fetch_url">'], "Plain answer."), "Plain answer.")
+
+    def test_a_normal_answer_is_left_alone(self):
+        self.assertEqual(self.answer(["Fine."], "unused"), "Fine.")
+
+    def test_a_stream_chunk_with_no_choices_is_skipped(self):
+        from types import SimpleNamespace as NS
+        from unittest import mock
+        from sw import llm
+        parts = [NS(choices=[NS(delta=NS(content="Hi"))]), NS(choices=[])]
+        with mock.patch("litellm.completion", return_value=iter(parts)), mock.patch.object(llm, "pick_model", return_value="ollama_chat/x"):
+            self.assertEqual("".join(llm.stream([{"role": "user", "content": "x"}])), "Hi")

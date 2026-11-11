@@ -109,6 +109,7 @@ def stream(messages, feature="chat", private=False, model=None):
     model = model or pick_model(private, feature)
     resp = completion(messages=messages, stream=True, temperature=0.4, **_kwargs(model))
     for part in resp:
+        if not part.choices: continue                  # some providers send a trailing chunk with no choices (usage only)
         d = part.choices[0].delta
         if getattr(d, "content", None): yield d.content
     db.x("INSERT INTO usage(ts,feature,model,tokens_in,tokens_out,cost,local) VALUES(?,?,?,0,0,0,?)",
