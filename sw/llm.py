@@ -21,8 +21,11 @@ def _log(feature, model, resp):
     ti = getattr(u, "prompt_tokens", 0) or 0; to = getattr(u, "completion_tokens", 0) or 0
     cost = 0.0
     if not _is_local(model) and not model.endswith(":free"):
-        try: cost = float(completion_cost(completion_response=resp) or 0)
-        except Exception: cost = 0.0
+        reported = getattr(u, "cost", None)                  # OpenRouter prices each reply itself; litellm's table lacks many of its models
+        if isinstance(reported, (int, float)) and reported > 0: cost = float(reported)
+        else:
+            try: cost = float(completion_cost(completion_response=resp) or 0)
+            except Exception: cost = 0.0
     db.x("INSERT INTO usage(ts,feature,model,tokens_in,tokens_out,cost,local) VALUES(?,?,?,?,?,?,?)",
          (db.now(), feature, model, ti, to, cost, 1 if _is_local(model) else 0))
 

@@ -87,3 +87,17 @@ class UseTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CostTests(unittest.TestCase):
+    def logged(self, model, usage):
+        db.x("DELETE FROM usage")
+        llm._log("chat", model, NS(usage=usage))
+        return db.q("SELECT cost FROM usage", one=True)["cost"]
+
+    def test_cost_openrouter_reports_is_recorded_when_litellm_cannot_price_the_model(self):
+        with mock.patch("litellm.completion_cost", return_value=0.0):
+            self.assertAlmostEqual(self.logged("openrouter/google/gemini-2.5-flash-lite", NS(prompt_tokens=4, completion_tokens=1, cost=0.0003)), 0.0003)
+
+    def test_free_models_cost_nothing_even_if_a_cost_is_reported(self):
+        self.assertEqual(self.logged("openrouter/x/y:free", NS(prompt_tokens=4, completion_tokens=1, cost=0.5)), 0)
