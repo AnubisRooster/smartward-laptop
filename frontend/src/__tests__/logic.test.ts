@@ -1,3 +1,4 @@
+import { paragraphs } from '../paragraphs';
 import { describe, expect, it } from 'vitest';
 import { hashFor, parseHash, HOME } from '../nav';
 import { resolveTheme } from '../theme';
@@ -245,5 +246,14 @@ describe('architecture image files', () => {
   it('draws the PNG at twice the size, held under the canvas limit', () => {
     expect(pngSize(800, 400)).toEqual({ width: 1600, height: 800 });
     expect(pngSize(6000, 1000)).toEqual({ width: 8192, height: 1365 });
+  });
+});
+
+describe('article paragraphs', () => {
+  it('keeps existing line breaks', () => expect(paragraphs('One.\n\nTwo.\nThree.')).toEqual(['One.', 'Two.', 'Three.']));
+  it('leaves a short block alone', () => expect(paragraphs('A short note. Nothing more.')).toEqual(['A short note. Nothing more.']));
+  it('cuts a long flat block into paragraphs without losing any text', () => {
+    const flat = Array.from({ length: 20 }, (_, i) => `Sentence number ${i} says something fairly ordinary about the topic at hand.`).join(' ');
+    const out = paragraphs(flat); expect(out.length).toBeGreaterThan(2); expect(out.join(' ')).toBe(flat); expect(out.every(p => p.length < 500)).toBe(true);
   });
 });

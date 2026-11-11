@@ -97,8 +97,11 @@ def _ts(s):
         except Exception: return None
     return None
 
-def clean_html(s):
-    """HTML -> plain text, dropping scripts/styles and visually hidden text."""
+BLOCKS = {"p", "div", "br", "li", "ul", "ol", "blockquote", "pre", "tr", "table", "section", "article", "figure", "h1", "h2", "h3", "h4", "h5", "h6"}
+
+def clean_html(s, paragraphs=False):
+    """HTML -> plain text, dropping scripts/styles and visually hidden text. With `paragraphs`, block elements and <br> become line breaks
+    (for article bodies); otherwise everything is one line (titles, authors)."""
     if not s: return ""
     try:
         doc = lhtml.fromstring(f"<div>{s}</div>")
@@ -110,10 +113,20 @@ def clean_html(s):
                 if prev is not None: prev.tail = (prev.tail or "") + el.tail
                 else: par.text = (par.text or "") + el.tail
             par.remove(el)
+        if paragraphs:
+            for el in doc.iter():                        # a line wrap inside a paragraph is only a space
+                if el.text: el.text = re.sub(r"\s+", " ", el.text)
+                if el.tail: el.tail = re.sub(r"\s+", " ", el.tail)
+            for el in doc.iter():
+                if isinstance(el.tag, str) and el.tag.lower() in BLOCKS:
+                    el.tail = "\n" + (el.tail or "")
+                    if el.tag.lower() != "br": el.text = "\n" + (el.text or "")
         t = doc.text_content()
     except Exception:
-        t = re.sub(r"<[^>]+>", " ", s)
-    return re.sub(r"\s+", " ", t).strip()
+        t = re.sub(r"<(?:br|/p|/div|/li|/h\d)[^>]*>", "\n", s, flags=re.I); t = re.sub(r"<[^>]+>", " ", t) if paragraphs else re.sub(r"<[^>]+>", " ", s)
+    if not paragraphs: return re.sub(r"\s+", " ", t).strip()
+    lines = [re.sub(r"[^\S\n]+", " ", ln).strip() for ln in t.split("\n")]
+    return "\n".join(ln for ln in lines if ln)
 
 def parse_feed(content):
     root = etree.fromstring(content, parser=etree.XMLParser(recover=True, resolve_entities=False, no_network=True))
@@ -135,7 +148,7 @@ def parse_feed(content):
                 if body.strip(): break
         out.append({"url": link, "title": clean_html(tx("title/text()") or tx("a:title/text()") or tx("a:title")) or link, "author": clean_html(tx("dc:creator/text()") or tx("a:author/a:name/text()") or tx("author/text()")),
                     "published": _ts(tx("pubDate/text()") or tx("a:published/text()") or tx("a:updated/text()") or tx("dc:date/text()")),
-                    "teaser": clean_html(body)[:4000]})
+                    "teaser": clean_html(body, paragraphs=True)[:4000]})
     return [a for a in out if a["url"]]
 
 def discover_feed(url):
@@ -199,7 +212,7 @@ def extract_page(html_text, url=None):
     import trafilatura
     text = trafilatura.extract(html_text, url=url, include_comments=False) or ""
     meta = trafilatura.extract_metadata(html_text)
-    return clean_html(text) if "<" in text else text.strip(), (meta.title if meta else "")
+    return clean_html(text, paragraphs=True) if "<" in text else text.strip(), (meta.title if meta else "")
 
 def fetch_full_text(url):
     r = get(url, check_robots=True)

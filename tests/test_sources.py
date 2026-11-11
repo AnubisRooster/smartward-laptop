@@ -70,6 +70,12 @@ class SourceHelperTests(unittest.TestCase):
         for gone in ("bad()", "secret", "hidden", "nope"):
             self.assertNotIn(gone, text)
 
+    def test_article_bodies_keep_their_paragraphs_but_titles_stay_on_one_line(self):
+        html = "<p>First  paragraph,\n with a wrap.</p><p>Second<br>line two</p><ul><li>one</li><li>two</li></ul><h2>Head</h2>Loose text &amp; more"
+        self.assertEqual(sources.clean_html(html, paragraphs=True), "First paragraph, with a wrap.\nSecond\nline two\none\ntwo\nHead\nLoose text & more")
+        self.assertEqual(sources.clean_html("<b>A</b>\n B\nC"), "A B C")
+        item = sources.parse_feed(RSS.encode())[0]; self.assertNotIn("\n\n", item["teaser"])
+
     def test_text_is_chunked_with_overlap_and_a_limit(self):
         text = " ".join(f"Sentence number {i} is here." for i in range(400))
         chunks = pipeline.chunk_text(text)

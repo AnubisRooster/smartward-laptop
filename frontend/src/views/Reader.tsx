@@ -1,3 +1,4 @@
+import { paragraphs } from '../paragraphs';
 import { useEffect, useMemo, useState } from 'react';
 import { get, patch, post, errText } from '../api';
 import { speech, useNav, useSpeech } from '../hooks';
@@ -30,7 +31,7 @@ export default function Reader({ id, onBack, onChanged }: { id: number; onBack: 
     catch (e) { setErr(errText(e)); }
     setSumBusy(false);
   };
-  const paras = useMemo(() => (a?.text || '').split(/\n{1,}/).map((s: string) => s.trim()).filter(Boolean), [a?.text]);
+  const paras = useMemo(() => paragraphs(a?.text || ''), [a?.text]);
   const sumParts = (): string[] => a?.summary ? a.summary_keys.flatMap(([k, l]: [string, string]) => (a.summary[k] || []).length ? [l + '.', ...a.summary[k]] : []) : [];
   const head = () => [a.title, `${a.source}.`];
   const mine = sp.on && sp.owner === 'article-' + id;
