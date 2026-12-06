@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Turn the Wikisource pages of Legge's Yi King (public domain, 1899) into sw/data/legge.json.
-Usage: scripts/build_legge.py <folder with h1.html .. h64.html>   (pages: en.wikisource.org/wiki/Sacred_Books_of_the_East/Volume_16/Hexagram_N)"""
+Usage: scripts/build_legge.py <wikisource folder with h1.html .. h64.html> [<baharna folder with h32.htm .. h64.htm>]
+Wikisource pages: en.wikisource.org/wiki/Sacred_Books_of_the_East/Volume_16/Hexagram_N (proofread, hexagrams 1 to 31).
+Baharna pages: baharna.com/iching/legge/<six digits, bottom line first, 1 = solid>.htm (typed Legge; hexagrams 32 to 64, with the diacritics
+dropped and 'The first SIX' for 'The first line'; the other translators on those pages are never read)."""
 import html, json, os, re, sys
 from html.parser import HTMLParser
 
@@ -47,13 +50,33 @@ def parse(t, n):
         if k not in lines: lines[k] = body
     return {"judgment": judgment, "lines": {str(k): v for k, v in sorted(lines.items())}}
 
-def main(folder):
+def baharna(path, n):
+    t = re.sub(r"<(script|style)[^>]*>.*?</\1>", "", open(path, encoding="utf-8", errors="replace").read(), flags=re.S)
+    t = html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"</?(?:br|p|div|li|tr|h\d)[^>]*>", "\n", t))).replace("\ufeff", "")
+    a = t.find("Overall Judgment"); mb = re.search(r"(?m)^\s*(Line Statements[^\n]*|Lines)\s*$", t)
+    if a < 0 or not mb: raise ValueError(f"hexagram {n}: markers not found")
+    judgment = t[a:mb.start()].split("\n", 1)[1]
+    judgment = re.sub(r"\s+", " ", re.split(r"\n\s*\[(?:Whincup|Christensen|Pearson|Redmond|Legge)\]|\nComments on the Thwan|\nGreat Symbolism", judgment)[0]).strip()
+    lines = {}
+    for m in re.finditer(r"(?m)^\s*(\d) ?\.\s+(.{0,80}?\b(?:first|second|third|fourth|fifth|sixth|topmost|top|uppermost|lowest)\b[^\n]{0,30}?\b(?:SIX|NINE|line)\b.*?)\s*$", t[mb.start():].split("\n", 1)[1]):
+        if int(m.group(1)) not in lines:
+            lines[int(m.group(1))] = re.sub(r"\b(first|second|third|fourth|fifth|sixth|topmost|top|uppermost|lowest) (?:SIX|NINE)\b", r"\1 line", re.sub(r"\s+", " ", m.group(2)))
+    lines = {k: v if re.search(r"[.;?!)'\u2019\u201d]$", v) else v + "." for k, v in lines.items()}      # one line on that site ends without its full stop
+    return {"judgment": judgment, "lines": {str(k): v for k, v in sorted(lines.items())}}
+
+def main(folder, bfolder=None):
     out = {"source": "James Legge, The Yî King, Sacred Books of the East vol. 16 (1899), public domain; text via Wikisource", "hexagrams": {}}
     for n in range(1, 65):
         f = os.path.join(folder, f"h{n}.html")
         if not os.path.exists(f) or "noarticletext" in open(f, encoding="utf-8").read(): continue      # Wikisource has transcribed hexagrams 1 to 31 completely (32 stops partway)
         h = parse(page_text(f), n)
         if len(h["lines"]) == (7 if n in (1, 2) else 6): out["hexagrams"][str(n)] = h       # a page left half-transcribed is skipped, not shipped
+    if bfolder:
+        for n in range(32, 65):
+            h = baharna(os.path.join(bfolder, f"h{n}.htm"), n)
+            if len(h["lines"]) != 6 or len(h["judgment"]) < 20: raise ValueError(f"hexagram {n}: incomplete")
+            out["hexagrams"][str(n)] = h
+        out["source"] += "; hexagrams 32 to 64 from the typed copy at baharna.com (diacritics dropped)"
     json.dump(out, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sw", "data", "legge.json"), "w"), ensure_ascii=False, indent=1)
 
-if __name__ == "__main__": main(sys.argv[1])
+if __name__ == "__main__": main(*sys.argv[1:3])

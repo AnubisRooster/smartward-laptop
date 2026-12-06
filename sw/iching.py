@@ -117,7 +117,7 @@ def cast(lines=None):
 
 _LEGGE = None
 def legge():
-    """James Legge's 1899 translation (public domain): the Judgment and line texts we have so far (hexagrams 1 to 31), see scripts/build_legge.py."""
+    """James Legge's 1899 translation (public domain): the Judgment and line texts for all 64 hexagrams, see scripts/build_legge.py for where each came from."""
     global _LEGGE
     if _LEGGE is None:
         try: _LEGGE = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "legge.json"), encoding="utf-8"))["hexagrams"]

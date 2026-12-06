@@ -95,14 +95,16 @@ class PhoneTests(unittest.TestCase):
 
 
 class SourceTextTests(unittest.TestCase):
-    def test_legge_covers_the_first_thirty_one_hexagrams_with_every_line(self):
+    def test_legge_covers_all_sixty_four_hexagrams_with_every_line(self):
         t = iching.legge()
-        self.assertEqual(sorted(map(int, t)), list(range(1, 32)))
+        self.assertEqual(sorted(map(int, t)), list(range(1, 65)))
         for n, h in t.items():
             self.assertEqual(len(h["lines"]), 7 if n in ("1", "2") else 6, n)
             for part in [h["judgment"], *h["lines"].values()]:
                 self.assertTrue(12 < len(part) < 500, (n, part[:40]))
-                self.assertNotRegex(part, r"Retrieved|##|Wikisource|\{|\}")
+                self.assertNotRegex(part, r"Retrieved|##|Wikisource|\{|\}|\[|\]|\b(?:SIX|NINE)\b|Whincup|Pearson|Redmond|Christensen")
+            for k in range(1, 7):
+                self.assertRegex(h["lines"][str(k)][:60], r"\b(" + ["", "first|lowest", "second", "third", "fourth", "fifth", "sixth|topmost|top|uppermost"][k] + r")\b", (n, k))
 
     def test_the_cast_carries_the_words_it_points_to(self):
         t = iching.describe(iching.cast([9, 7, 7, 7, 7, 7]))                 # Creative, line 1 changing
@@ -112,6 +114,6 @@ class SourceTextTests(unittest.TestCase):
         self.assertIn("host of dragons", t)                                    # the 'all lines' text
 
     def test_a_hexagram_without_text_says_so_instead_of_inventing_it(self):
-        k = iching.cast([8, 7, 7, 7, 7, 7])                                   # a hexagram past 31, no changing lines
-        self.assertGreater(k["primary"]["n"], 31)
-        self.assertIn("we do not have Legge's wording", iching.describe(k))
+        k = iching.cast([8, 7, 7, 7, 7, 7])
+        with mock.patch.object(iching, "_LEGGE", {}), mock.patch.object(iching, "legge", return_value={}):
+            self.assertIn("we do not have Legge's wording", iching.describe(k))
