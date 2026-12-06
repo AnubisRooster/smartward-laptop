@@ -92,3 +92,26 @@ class PhoneTests(unittest.TestCase):
         ok = [("GET", "/api/iching/today"), ("GET", "/api/iching/history"), ("GET", "/api/iching/4"), ("POST", "/api/iching/cast"), ("POST", "/api/iching/4/chat")]
         for m, p in ok: self.assertTrue(remote._matches(remote.ALLOW, m, p), p)
         self.assertFalse(remote._matches(remote.ALLOW, "DELETE", "/api/iching/4"))
+
+
+class SourceTextTests(unittest.TestCase):
+    def test_legge_covers_the_first_thirty_one_hexagrams_with_every_line(self):
+        t = iching.legge()
+        self.assertEqual(sorted(map(int, t)), list(range(1, 32)))
+        for n, h in t.items():
+            self.assertEqual(len(h["lines"]), 7 if n in ("1", "2") else 6, n)
+            for part in [h["judgment"], *h["lines"].values()]:
+                self.assertTrue(12 < len(part) < 500, (n, part[:40]))
+                self.assertNotRegex(part, r"Retrieved|##|Wikisource|\{|\}")
+
+    def test_the_cast_carries_the_words_it_points_to(self):
+        t = iching.describe(iching.cast([9, 7, 7, 7, 7, 7]))                 # Creative, line 1 changing
+        self.assertIn("the dragon lying hid", t)
+        self.assertIn("Legge", t)
+        t = iching.describe(iching.cast([9] * 6))
+        self.assertIn("host of dragons", t)                                    # the 'all lines' text
+
+    def test_a_hexagram_without_text_says_so_instead_of_inventing_it(self):
+        k = iching.cast([8, 7, 7, 7, 7, 7])                                   # a hexagram past 31, no changing lines
+        self.assertGreater(k["primary"]["n"], 31)
+        self.assertIn("we do not have Legge's wording", iching.describe(k))

@@ -1,6 +1,6 @@
 """I Ching: the three-coin cast, the 64 hexagrams, and Zhu Xi's rules for which text to read.
 The cast is made here with the system's secure random source; the model only interprets what was cast."""
-import json, secrets, time
+import json, os, re, secrets, time
 from . import db
 
 # lines are written bottom to top; 1 = solid (yang), 0 = broken (yin)
@@ -115,6 +115,26 @@ def cast(lines=None):
     reads, how = plan(lines, primary, relating)
     return {"lines": list(lines), "primary": primary, "relating": relating, "changing": changing, "read": reads, "how": how}
 
+_LEGGE = None
+def legge():
+    """James Legge's 1899 translation (public domain): the Judgment and line texts we have so far (hexagrams 1 to 31), see scripts/build_legge.py."""
+    global _LEGGE
+    if _LEGGE is None:
+        try: _LEGGE = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "legge.json"), encoding="utf-8"))["hexagrams"]
+        except Exception: _LEGGE = {}
+    return _LEGGE
+
+def source_text(c, item):
+    """The words Legge gives for one thing the cast points to, or None when we do not have them."""
+    h = c["primary"] if item["hex"] == "primary" else c["relating"]
+    t = legge().get(str(h["n"]))
+    if not t: return None
+    part = item["part"]
+    if part == "judgment": return t["judgment"]
+    if part == "all lines changing": return t["lines"].get("7")
+    m = re.match(r"line (\d)$", part)
+    return t["lines"].get(m.group(1)) if m else None
+
 def describe(c, question=""):
     """The cast as plain text for the model."""
     p, r = c["primary"], c["relating"]
@@ -124,6 +144,12 @@ def describe(c, question=""):
     out.append(f"Changing lines: {', '.join(map(str, c['changing']))}." if c["changing"] else "No changing lines.")
     if r: out.append(f"Relating hexagram {r['n']}: {r['name']} ({r['pinyin']}); {r['upper']} above {r['lower']}. Theme: {r['theme']}.")
     out.append("How to read it (Zhu Xi's rules): " + c["how"] + " Focus on: " + "; ".join(f"{x['part']} of the {x['hex']} hexagram" for x in c["read"]) + ".")
+    texts = []
+    for x in c["read"]:
+        h = c["primary"] if x["hex"] == "primary" else c["relating"]
+        t = source_text(c, x)
+        texts.append(f"- {x['part']} of hexagram {h['n']}, {h['name']}: " + (f"\"{t}\"" if t else "(we do not have Legge's wording for this one: interpret from the trigrams and theme, and say that you are doing so)"))
+    out.append("Source text (James Legge's 1899 translation), quote it faithfully:\n" + "\n".join(texts))
     return "\n".join(out)
 
 # ---- the daily cast ----
