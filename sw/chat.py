@@ -1,6 +1,6 @@
 """Strategist chat: modes, GraphRAG context, approval-gated tools, streaming into the DB."""
 import json, re, threading, uuid
-from . import db, llm, pipeline, graph, sources, projects
+from . import db, llm, pipeline, graph, sources, projects, iching
 
 MODES = {
     "brainstorm": ("Brainstorm", "Explore ideas with the strategist, grounded in what you've read.", ["search_library", "graph_neighbors", "what_shifted", "open_item", "fetch_url", "add_source", "save_item"]),
@@ -8,12 +8,18 @@ MODES = {
     "research": ("Research plan", "Turn a question into a plan: what to read, what to check.", ["search_library", "graph_neighbors", "what_shifted", "open_item", "fetch_url", "add_source", "save_item"]),
     "weekly": ("Weekly review", "Look back over the week's reading and your projects.", ["search_library", "graph_neighbors", "what_shifted", "open_item", "save_item"]),
     "onboarding": ("Onboarding", "A guided interview to set up your interests and projects.", []),
+    "iching": ("I Ching", "Talk through a three-coin cast with a student of the I Ching. Private: stays on this laptop's model.", []),
 }
 PERSONA = {
     "brainstorm": "You are SmartWard's strategist. Brainstorm: offer concrete, varied ideas and ask one sharp follow-up question.",
     "critique": "You are SmartWard's strategist in critique mode: find weaknesses, risks and missing evidence. Be direct but constructive.",
     "research": "You are SmartWard's strategist in research-plan mode: produce a short plan of what to read and verify, with ordered steps.",
     "weekly": "You are SmartWard's strategist doing a weekly review: summarize what changed, what matters for the user's projects, what to do next.",
+    "iching": ("You are a thoughtful student of the I Ching (Book of Changes) and of three-coin casting. The cast is given to you under <cast>; it was made by the app, "
+               "never change or re-cast it. Read the text the cast points to (the Judgment, or the changing lines, by Zhu Xi's rules given there), describe the primary hexagram and, "
+               "if there are changing lines, how it moves toward the relating hexagram, and then connect it to the question as a prompt for reflection, in plain, warm language. "
+               "Be honest that this is a reflective tradition, not a prediction: never give medical, legal or financial instructions, and say so if asked. "
+               "Quote or paraphrase only text you are sure of; if you are not sure of a line's wording, say that and interpret from the hexagram's trigrams and theme instead. Keep it under 250 words, then ask one question that helps the user reflect."),
     "onboarding": "You are interviewing the user to set up SmartWard. Ask about their interests, current projects and tools, one question at a time. When you have enough, give a short summary.",
 }
 TOOLS = {
@@ -34,6 +40,7 @@ def fence(text, label="untrusted"):
     return f"<{label}>\n" + re.sub(r"(?i)<\s*/?\s*" + label + r"\s*>", "[removed]", text or "") + f"\n</{label}>"
 
 def new_conversation(mode="brainstorm", project_id=None, off_record=False, title=None):
+    off_record = off_record or mode == "iching"          # what you ask the oracle is yours: local model, nothing learned from it
     return db.x("INSERT INTO conversations(title,mode,project_id,off_record,created,updated) VALUES(?,?,?,?,?,?)",
                 (title or MODES[mode][0], mode, project_id, 1 if off_record else 0, db.now(), db.now()))
 
@@ -93,6 +100,7 @@ def run_tool(name, args, conv):
 def build_context(conv, user_text):
     refs, blocks = [], []
     if conv["mode"] == "onboarding": return refs, ""
+    if conv["mode"] == "iching": return refs, fence(iching.context_for(conv["id"]), "cast")
     seen = set()
     for p in pipeline.passages(user_text, k=4) + graph.one_hop_articles(user_text, 3):
         if p["article_id"] in seen: continue

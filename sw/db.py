@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS memos(id INTEGER PRIMARY KEY, week TEXT UNIQUE, data 
 CREATE TABLE IF NOT EXISTS hypothesis_checks(id INTEGER PRIMARY KEY, hid INTEGER, ts REAL, verdict TEXT, supports TEXT DEFAULT '[]', contradicts TEXT DEFAULT '[]', seen TEXT DEFAULT '[]', note TEXT, model TEXT);
 CREATE INDEX IF NOT EXISTS ix_hcheck ON hypothesis_checks(hid);
 CREATE TABLE IF NOT EXISTS watches(id INTEGER PRIMARY KEY, name TEXT, terms TEXT DEFAULT '[]', domains TEXT DEFAULT '[]', sources TEXT DEFAULT '[]', min_evidence TEXT DEFAULT 'any', enabled INTEGER DEFAULT 1, scanned REAL, last_hit REAL, created REAL);
+CREATE TABLE IF NOT EXISTS iching_casts(id INTEGER PRIMARY KEY, day TEXT UNIQUE, question TEXT DEFAULT '', lines TEXT, conv_id INTEGER, ts REAL);
 CREATE TABLE IF NOT EXISTS watch_hits(id INTEGER PRIMARY KEY, watch_id INTEGER, article_id INTEGER, dev_id INTEGER, ts REAL, notified INTEGER DEFAULT 0, UNIQUE(watch_id, article_id));
 CREATE TABLE IF NOT EXISTS project_maps(project_id INTEGER PRIMARY KEY, text TEXT, updated REAL, model TEXT);
 CREATE TABLE IF NOT EXISTS bench_runs(id INTEGER PRIMARY KEY, development_id INTEGER, plan TEXT, script TEXT, status TEXT, result TEXT, log TEXT, error TEXT, result_dev_id INTEGER, created REAL, started REAL, finished REAL, model TEXT);

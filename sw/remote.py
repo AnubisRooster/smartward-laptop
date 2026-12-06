@@ -24,6 +24,7 @@ OPEN_TO_WEB = {"/api/share"}          # "Add to SmartWard" from any page you're 
 _R = lambda m, p: (m, re.compile("^" + p + "$"))
 ALLOW = [
     _R("GET", r"/api/(status|settings|sources|digest|graph|themes|projects|domains|signals|developments|developments/status|memos|memo/status|implications/status|chat/modes|conversations|approvals|search|tts/status|articles|help)"),
+    _R("GET", r"/api/iching/(today|history|\d+)"), _R("POST", r"/api/iching/(cast|\d+/chat)"),
     _R("GET", r"/api/(articles|themes|projects|conversations|memos)/\d+"), _R("GET", r"/api/export/share/(memo|project)/\d+"),
     _R("POST", r"/api/articles/mark-read"), _R("POST", r"/api/articles/\d+/(summary|full|discuss)"), _R("PATCH", r"/api/articles/\d+"),
     _R("POST", r"/api/share"), _R("POST", r"/api/tts"), _R("POST", r"/api/voice/transcribe"),

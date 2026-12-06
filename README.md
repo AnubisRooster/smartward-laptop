@@ -15,6 +15,7 @@ It is a desktop app (a Tauri window with a tray icon) over a local Python API an
 - **Watches and notifications.** Saved rules that match new articles; desktop notifications, and Web Push to your phone.
 - **Chat.** Graph-aware chat with citations (brainstorm, critique, research plan, weekly review). Anything that fetches a page or saves something waits for your approval. Optional hands-free voice in and out.
 - **Test bench.** Drafts a small script to test a claim on your laptop; it runs only after you approve it, in a `bwrap` sandbox with no access to your library or the internet.
+- **I Ching.** A daily three-coin cast (six tosses, one hexagram) on the Today page, read by Zhu Xi's rules, with a private chat that stays on your laptop's model.
 - **Private by design.** Private items and off-the-record chats never go to a cloud model. Encrypted backup and restore, and an optional PIN app lock.
 
 ## Install

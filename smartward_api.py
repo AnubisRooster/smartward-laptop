@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import Optional, List, Any
 from sw import db, llm, sources, pipeline, graph, projects, chat, tts, events, stt, openrouter, remote, awake, tailscale, signals, developments, implications, memo
-from sw import share as sharing, watches, push, maps, mapexport, bench, sandbox
+from sw import share as sharing, watches, push, maps, mapexport, bench, sandbox, iching
 
 app = FastAPI(title="SmartWard")
 app.add_middleware(CORSMiddleware, allow_origins=sorted(remote.LOCAL_ORIGINS), allow_methods=["*"], allow_headers=["*"])
@@ -734,6 +734,31 @@ def link_sync(lid: int):
 # ---------- chat ----------
 @app.get("/api/chat/modes")
 def chat_modes(): return {k: {"name": v[0], "blurb": v[1]} for k, v in chat.MODES.items()}
+@app.get("/api/iching/today")
+def iching_today(): return {"cast": iching.get_today()}
+@app.get("/api/iching/history")
+def iching_history(): return iching.history()
+@app.post("/api/iching/cast")
+def iching_cast(body: dict):
+    """One cast a day. `lines` (six values, 6 to 9, bottom to top) is only for coins you threw yourself."""
+    try: return {"cast": iching.cast_today(str(body.get("question") or ""), body.get("lines"))}
+    except ValueError as e: bad(str(e))
+@app.get("/api/iching/{cid}")
+def iching_get(cid: int):
+    c = iching.get(cid)
+    if not c: bad("No such cast", 404)
+    return c
+@app.post("/api/iching/{cid}/chat")
+def iching_chat(cid: int):
+    """Open the conversation about a cast (the first time, the reading begins by itself)."""
+    c = iching.get(cid)
+    if not c: bad("No such cast", 404)
+    first = not c["conv_id"]
+    conv = iching.conversation(cid)
+    if first or not db.q("SELECT 1 FROM messages WHERE conv_id=?", (conv,), one=True):
+        try: chat.send(conv, "Please read this cast for me.")
+        except ValueError as e: bad(str(e), 409)
+    return {"id": conv}
 @app.get("/api/conversations")
 def convs():
     rows = db.q("SELECT * FROM conversations ORDER BY updated DESC")
@@ -849,7 +874,7 @@ def lock_verify(body: dict):
     return {"ok": _verify(body.get("pin", ""), st)}
 
 # ---------- export / backup ----------
-TABLES = ["sources", "articles", "chunks", "themes", "mentions", "edges", "projects", "brief_history", "items", "project_links", "conversations", "messages", "usage", "digests", "domains", "developments", "development_runs", "hypotheses", "memos", "hypothesis_checks", "watches", "watch_hits", "project_maps", "bench_runs", "removed_sources", "map_reviews"]
+TABLES = ["sources", "articles", "chunks", "themes", "mentions", "edges", "projects", "brief_history", "items", "project_links", "conversations", "messages", "usage", "digests", "domains", "developments", "development_runs", "hypotheses", "memos", "hypothesis_checks", "iching_casts", "watches", "watch_hits", "project_maps", "bench_runs", "removed_sources", "map_reviews"]
 def _dump(include_private=True, with_blobs=False):
     out = {"version": 1, "exported": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "tables": {}}
     private_ids = {r["id"] for r in db.q("SELECT id FROM articles WHERE private=1")}

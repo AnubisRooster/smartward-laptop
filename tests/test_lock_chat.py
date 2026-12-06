@@ -35,7 +35,7 @@ class ChatTests(unittest.TestCase):
 
     def test_modes_and_conversations(self):
         modes = c.get("/api/chat/modes").json()
-        self.assertEqual(set(modes), {"brainstorm", "critique", "research", "weekly", "onboarding"})
+        self.assertEqual(set(modes), {"brainstorm", "critique", "research", "weekly", "onboarding", "iching"})
         cid = c.post("/api/conversations", json={"mode": "brainstorm"}).json()["id"]
         conv = c.get(f"/api/conversations/{cid}").json()
         self.assertEqual((conv["mode"], conv["messages"], conv["approvals"]), ("brainstorm", [], []))
@@ -61,7 +61,8 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(tools["onboarding"], set(), "onboarding uses no tools")
         self.assertNotIn("add_source", tools["critique"], "critique can read pages but not add sources")
         self.assertTrue({"fetch_url", "add_source"}.isdisjoint(tools["weekly"]), "the weekly review sticks to your library and projects")
-        self.assertTrue(all("search_library" in t for m, t in tools.items() if m != "onboarding"))
+        self.assertEqual(tools["iching"], set(), "the oracle chat reads the cast and nothing else: no pages, no library, no saving")
+        self.assertTrue(all("search_library" in t for m, t in tools.items() if m not in ("onboarding", "iching")))
 
     def test_save_item_needs_a_project_and_open_item_fences_the_text(self):
         self.assertIn("isn't scoped", chat.run_tool("save_item", {"kind": "decision", "text": "x"}, {"project_id": None}))

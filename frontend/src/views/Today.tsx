@@ -3,6 +3,7 @@ import { errText, get, http, post } from '../api';
 import { speech, useLoad, useNav, useSpeech } from '../hooks';
 import { briefParts } from '../digestBrief';
 import { Badge, Btn, Card, Empty, Err, Spin, Title } from '../ui';
+import IChingCard from './IChingCard';
 
 export default function Today() {
   const { data, loading, error, reload, setData } = useLoad<any>('/digest');
@@ -17,6 +18,7 @@ export default function Today() {
     <div className="h-full overflow-y-auto"><div className="mx-auto max-w-3xl p-5">
       <Title right={<>{speech.supported && (sp.on && sp.owner === 'today' ? <Btn onClick={() => speech.stop()}>■ Stop</Btn> : <Btn onClick={brief} disabled={loading || clusters.length === 0} title="Reads the themes shown below">🔊 Brief me</Btn>)}<Btn onClick={rebuild} disabled={busy}>{busy ? <Spin /> : '↻'} Update</Btn></>}>Today</Title>
       <Err>{error || err}</Err>
+      <IChingCard />
       {loading && <div className="py-10 text-center"><Spin /></div>}
       {!loading && clusters.length === 0 && <Empty icon="☀" title="Nothing new yet">When articles are indexed they’re grouped by theme here, ranked by how much they touch your projects.
         <div className="mt-3"><Btn onClick={() => go('reading', { sources: true })}>Add sources</Btn></div></Empty>}
