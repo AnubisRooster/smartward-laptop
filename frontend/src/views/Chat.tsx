@@ -10,6 +10,7 @@ import { plainForSpeech } from '../voiceInput';
 import { touch } from '../activity';
 import { wantAudioChat } from '../voiceIntent';
 import { Mic } from 'lucide-react';
+import { HexagramFigure } from './IChingCard';
 
 export default function Chat() {
   const { convId, go } = useNav();
@@ -120,6 +121,7 @@ function Conversation({ id, onBack, onChanged }: { id: number; onBack: () => voi
         {msgs.length === 0 && <Card className="text-sm text-zinc-400"><div className="mb-1 font-medium text-zinc-200">{c.blurb}</div>Ask anything. Answers cite your library as [R1], [R2]… and the strategist can search it, explore the graph, and — only after you approve — read a page or follow a source.</Card>}
         {msgs.map((m: any) => (
           <div key={m.id} className={cx('group max-w-[85%] rounded-xl px-3.5 py-2.5', m.role === 'user' ? 'ml-auto bg-indigo-600' : 'mr-auto bg-zinc-800')} aria-label={`${m.role === 'user' ? 'You' : 'Strategist'} said`}>
+            {m.role === 'assistant' && m.meta?.iching && <div className="mb-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-3"><HexagramFigure cast={m.meta.iching} /></div>}
             {m.role === 'assistant' ? <Rich text={m.content || '…'} sources={m.meta?.sources || []} /> : <UserText text={m.content} />}
             {m.meta?.streaming && m.id === msgs[msgs.length - 1].id && running && <span className="ml-1 animate-pulse">▍</span>}
             {m.meta?.tools?.length > 0 && <div className="mt-2 space-y-0.5 text-[11px] text-zinc-400">{m.meta.tools.map((t: any, i: number) => <div key={i}>🛠 {t.tool}{t.args?.url ? ` ${t.args.url}` : ''}{t.auto ? ' (auto-approved)' : t.approved === false ? ' (declined)' : ''}</div>)}</div>}

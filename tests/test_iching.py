@@ -121,3 +121,49 @@ class SourceTextTests(unittest.TestCase):
         k = iching.cast([8, 7, 7, 7, 7, 7])
         with mock.patch.object(iching, "_LEGGE", {}), mock.patch.object(iching, "legge", return_value={}):
             self.assertIn("we do not have Legge's wording", iching.describe(k))
+
+
+class ChatCastTests(unittest.TestCase):
+    def setUp(self): h.reset(); db.x("DELETE FROM iching_casts")
+
+    def ask(self, cid, text, answer="A reading."):
+        from sw import chat
+        with mock.patch.object(llm, "stream", lambda *a, **k: iter([answer])):
+            chat._turn(cid, text)
+        return c.get(f"/api/conversations/{cid}").json()["messages"][-1]
+
+    def test_a_question_in_the_chat_is_answered_with_a_fresh_cast_shown_with_the_answer(self):
+        cid = c.post("/api/conversations", json={"mode": "iching"}).json()["id"]
+        m = self.ask(cid, "Should I take the new job?")
+        cast = m["meta"]["iching"]
+        self.assertEqual((len(cast["lines"]), cast["question"]), (6, "Should I take the new job?"))
+        self.assertIn("primary", cast); self.assertEqual(m["content"], "A reading.")
+        self.assertIn("Should I take the new job?", iching.context_for(cid))
+        self.assertIn(f"hexagram {cast['primary']['n']}", iching.context_for(cid))
+
+    def test_follow_ups_reuse_the_cast_and_asking_for_another_makes_a_new_one(self):
+        cid = c.post("/api/conversations", json={"mode": "iching"}).json()["id"]
+        first = self.ask(cid, "Should I take the new job?")["meta"]["iching"]
+        follow = self.ask(cid, "What does the changing line mean for my team?")
+        self.assertNotIn("iching", follow["meta"])
+        self.assertEqual(iching.current(cid)["lines"], first["lines"])
+        with mock.patch.object(iching, "toss", side_effect=[7] * 6):
+            again = self.ask(cid, "Please cast again for the same question")["meta"]["iching"]
+        self.assertEqual((again["lines"], again["primary"]["n"]), ([7] * 6, 1))
+        self.assertEqual(iching.current(cid)["lines"], [7] * 6)
+
+    def test_a_greeting_is_not_a_question_and_casts_nothing(self):
+        cid = c.post("/api/conversations", json={"mode": "iching"}).json()["id"]
+        self.assertNotIn("iching", self.ask(cid, "hello")["meta"])
+        self.assertIsNone(iching.current(cid))
+
+    def test_the_daily_card_conversation_keeps_its_own_cast_and_does_not_recast(self):
+        cast = c.post("/api/iching/cast", json={"lines": [9, 7, 7, 7, 7, 7], "question": "daily"}).json()["cast"]
+        with mock.patch.object(llm, "stream", lambda *a, **k: iter(["Ok."])), mock.patch.object(llm, "text", return_value="Ok."):
+            cid = c.post(f"/api/iching/{cast['id']}/chat").json()["id"]
+            import time
+            for _ in range(100):
+                if c.get(f"/api/conversations/{cid}").json()["status"] == "idle": break
+                time.sleep(.05)
+        self.assertEqual(iching.current(cid)["lines"], [9, 7, 7, 7, 7, 7])
+        self.assertNotIn("iching", c.get(f"/api/conversations/{cid}").json()["messages"][-1]["meta"])

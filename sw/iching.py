@@ -184,7 +184,25 @@ def conversation(cid):
     db.x("UPDATE iching_casts SET conv_id=? WHERE id=?", (conv, cid))
     return conv
 
-def context_for(conv_id):
+RECAST = re.compile(r"\b(cast|throw|toss)\b.{0,25}\b(again|another|new)\b|\b(new|another|fresh) (cast|hexagram|reading|throw)\b|\bcast (me )?(a )?(new|another)\b", re.I)
+
+def current(conv_id):
+    """The cast this conversation is talking about: the latest one made in the chat, else the daily cast it was opened from."""
+    for m in db.q("SELECT meta FROM messages WHERE conv_id=? AND role='assistant' AND meta LIKE '%\"iching\"%' ORDER BY id DESC LIMIT 1", (conv_id,)):
+        c = (json.loads(m["meta"] or "{}")).get("iching")
+        if c: return c
     r = db.q("SELECT id FROM iching_casts WHERE conv_id=?", (conv_id,), one=True)
-    c = get(r["id"]) if r else None
-    return describe(c, c["question"]) if c else "No cast has been made for this chat yet. Invite the user to cast today's hexagram from the Today page, or tell you their question."
+    return get(r["id"]) if r else None
+
+def cast_for_turn(conv_id, text):
+    """A question put to the oracle in chat is answered by a fresh cast, made here (never by the model). Follow-up talk about it is not cast again,
+    unless the user asks for another. Returns the cast to show and keep with this answer, or None."""
+    text = (text or "").strip()
+    if current(conv_id) is not None and not RECAST.search(text): return None
+    if current(conv_id) is None and not ("?" in text or len(text.split()) >= 3): return None        # a greeting is not a question
+    c = cast(); c["question"] = text[:300]
+    return c
+
+def context_for(conv_id):
+    c = current(conv_id)
+    return describe(c, c.get("question", "")) if c else "No cast has been made for this chat yet. Ask the user for their question; the app will cast the coins for it."
