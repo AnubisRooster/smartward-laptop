@@ -175,12 +175,12 @@ def cast_today(question="", lines=None):
     return get_today()
 
 def conversation(cid):
-    """Open (once) the conversation about a cast. Local-model only and off the record: what you ask the oracle is yours."""
+    """Open (once) the conversation about a cast: kept like any chat, answered by the chosen model (cloud is fine), and never added to the knowledge graph."""
     from . import chat
     c = get(cid)
     if not c: return None
     if c["conv_id"] and db.q("SELECT id FROM conversations WHERE id=?", (c["conv_id"],), one=True): return c["conv_id"]
-    conv = chat.new_conversation("iching", None, True, title=f"I Ching: {c['primary']['name']} ({c['day']})")
+    conv = chat.new_conversation("iching", None, False, title=f"I Ching: {c['primary']['name']} ({c['day']})")
     db.x("UPDATE iching_casts SET conv_id=? WHERE id=?", (conv, cid))
     return conv
 

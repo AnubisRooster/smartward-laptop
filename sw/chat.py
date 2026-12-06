@@ -8,7 +8,7 @@ MODES = {
     "research": ("Research plan", "Turn a question into a plan: what to read, what to check.", ["search_library", "graph_neighbors", "what_shifted", "open_item", "fetch_url", "add_source", "save_item"]),
     "weekly": ("Weekly review", "Look back over the week's reading and your projects.", ["search_library", "graph_neighbors", "what_shifted", "open_item", "save_item"]),
     "onboarding": ("Onboarding", "A guided interview to set up your interests and projects.", []),
-    "iching": ("I Ching", "Talk through a three-coin cast with a student of the I Ching. Private: stays on this laptop's model.", []),
+    "iching": ("I Ching", "Talk through a three-coin cast with a student of the I Ching. Kept, but not added to your knowledge graph.", []),
 }
 PERSONA = {
     "brainstorm": "You are SmartWard's strategist. Brainstorm: offer concrete, varied ideas and ask one sharp follow-up question.",
@@ -40,7 +40,6 @@ def fence(text, label="untrusted"):
     return f"<{label}>\n" + re.sub(r"(?i)<\s*/?\s*" + label + r"\s*>", "[removed]", text or "") + f"\n</{label}>"
 
 def new_conversation(mode="brainstorm", project_id=None, off_record=False, title=None):
-    off_record = off_record or mode == "iching"          # what you ask the oracle is yours: local model, nothing learned from it
     return db.x("INSERT INTO conversations(title,mode,project_id,off_record,created,updated) VALUES(?,?,?,?,?,?)",
                 (title or MODES[mode][0], mode, project_id, 1 if off_record else 0, db.now(), db.now()))
 
@@ -201,7 +200,7 @@ def _turn(conv_id, user_text):
         stopped = conv_id in _cancelled
         if stopped: meta["cancelled"] = True
         db.x("UPDATE messages SET content=?, meta=? WHERE id=?", (acc or ("(stopped)" if stopped else "(no answer)"), json.dumps(meta), mid))
-        if conv["off_record"] == 0 and acc: threading.Thread(target=_graph_from_turn, args=(user_text, acc), daemon=True).start()
+        if conv["off_record"] == 0 and conv["mode"] != "iching" and acc: threading.Thread(target=_graph_from_turn, args=(user_text, acc), daemon=True).start()
     except Exception as e:
         db.x("UPDATE messages SET content=?, meta=? WHERE id=?", (f"Sorry — that failed: {e}", json.dumps({"error": True}), mid))
     finally:

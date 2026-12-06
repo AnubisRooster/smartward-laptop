@@ -70,7 +70,7 @@ class DailyTests(unittest.TestCase):
         self.assertEqual(c.post("/api/iching/cast", json={"lines": [1, 2, 3]}).status_code, 400)
         self.assertEqual(c.get("/api/iching/999").status_code, 404)
 
-    def test_the_conversation_is_private_and_reads_the_cast_without_a_model_or_cloud(self):
+    def test_the_conversation_is_kept_uses_the_chosen_model_and_is_not_graphed(self):
         cast = c.post("/api/iching/cast", json={"lines": [9, 8, 7, 8, 7, 8], "question": "q"}).json()["cast"]
         with mock.patch.object(llm, "stream", lambda *a, **k: iter(["A reading."])), mock.patch.object(llm, "text", return_value="A reading."):
             cid = c.post(f"/api/iching/{cast['id']}/chat").json()["id"]
@@ -78,12 +78,16 @@ class DailyTests(unittest.TestCase):
                 conv = c.get(f"/api/conversations/{cid}").json()
                 if conv["status"] == "idle" and conv["messages"] and conv["messages"][-1]["content"]: break
                 import time; time.sleep(.05)
-        self.assertEqual((conv["mode"], conv["off_record"]), ("iching", 1))
+        self.assertEqual((conv["mode"], conv["off_record"], conv["project_id"]), ("iching", 0, None))
         self.assertEqual(conv["messages"][-1]["content"], "A reading.")
         self.assertEqual(c.post(f"/api/iching/{cast['id']}/chat").json()["id"], cid)          # opening it again reuses it
         from sw import chat
         self.assertIn("Relating hexagram", iching.context_for(cid))
-        self.assertTrue(db.q("SELECT off_record FROM conversations WHERE id=?", (chat.new_conversation("iching", None, False),), one=True)["off_record"])
+        self.assertEqual(len(c.get(f"/api/conversations/{cid}").json()["messages"]), 2)       # the question and the answer are kept
+        with mock.patch.object(chat, "_graph_from_turn") as graph, mock.patch.object(llm, "stream", lambda *a, **k: iter(["More."])):
+            chat._turn(cid, "and what about work?")
+            import time; time.sleep(.2)
+        graph.assert_not_called()
 
 
 class PhoneTests(unittest.TestCase):
